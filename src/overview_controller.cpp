@@ -4687,8 +4687,10 @@ void OverviewController::calculateUVForSurfaceHook(const PHLWINDOW& window, SP<C
         return;
     }
 
+    // Native calculateUVForSurface never reads projSizeUnscaled, so an optimised
+    // compositor may pass an uninitialised reference. Forward it, never read it.
     Vector2D adjustedProjSize = projSize;
-    Vector2D adjustedProjSizeUnscaled = projSizeUnscaled;
+    Vector2D adjustedProjSizeUnscaled;
     bool     adjusted = false;
 
     if (isVisible() && window && surface && monitor && ownsMonitor(monitor) && shouldApplyOverviewTransform(window) && previewMonitorForWindow(window) == monitor &&
@@ -4696,15 +4698,13 @@ void OverviewController::calculateUVForSurfaceHook(const PHLWINDOW& window, SP<C
         const auto expected = expectedSurfaceSizeForUV(window, surface, monitor, main);
         if (expected && (projSize.x + 1.0 < expected->x || projSize.y + 1.0 < expected->y)) {
             adjustedProjSize = *expected;
-            if (monitor->m_scale > 0.0)
-                adjustedProjSizeUnscaled = *expected / monitor->m_scale;
+            adjustedProjSizeUnscaled = monitor->m_scale > 0.0 ? *expected / monitor->m_scale : *expected;
             adjusted = true;
         }
 
         if (debugSurfaceLogsEnabled()) {
             std::ostringstream out;
-            out << "[hymission] uv " << debugWindowLabel(window) << " main=" << main << " proj=" << vectorToString(projSize)
-                << " projUnscaled=" << vectorToString(projSizeUnscaled);
+            out << "[hymission] uv " << debugWindowLabel(window) << " main=" << main << " proj=" << vectorToString(projSize);
             if (expected)
                 out << " expected=" << vectorToString(*expected);
             else
@@ -4716,7 +4716,8 @@ void OverviewController::calculateUVForSurfaceHook(const PHLWINDOW& window, SP<C
         }
     }
 
-    m_calculateUVForSurfaceOriginal(g_pHyprRenderer->elementRenderer().get(), renderContext(), window, std::move(surface), monitor, main, adjustedProjSize, adjustedProjSizeUnscaled, fixMisalignedFSV1);
+    m_calculateUVForSurfaceOriginal(g_pHyprRenderer->elementRenderer().get(), renderContext(), window, std::move(surface), monitor, main, adjustedProjSize,
+                                   adjusted ? std::as_const(adjustedProjSizeUnscaled) : projSizeUnscaled, fixMisalignedFSV1);
 }
 
 void OverviewController::rendererDrawElementHook(void* rendererThisptr, WP<IPassElement> element, const CRegion& damage) {

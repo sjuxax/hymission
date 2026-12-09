@@ -884,8 +884,12 @@ struct StageController::Impl {
         RenderContextScope contextScope{ctx};
         auto* self = instance;
         auto size = projected;
-        auto logical = unscaled;
-        if (self->surfaceTransform && surface && monitor) {
+        // Native calculateUVForSurface never reads its unscaled size, so an
+        // optimised compositor may pass an uninitialised reference. Forward
+        // it, never read it.
+        Vector2D logical;
+        const bool preview = self->surfaceTransform && surface && monitor;
+        if (preview) {
             // Scaling a preview is not a client resize: retain the complete
             // committed viewport instead of native resize-time UV cropping.
             logical = surface->m_current.viewport.hasDestination ? surface->m_current.viewport.destination :
@@ -893,7 +897,8 @@ struct StageController::Impl {
             size = (logical * monitor->m_scale).round();
             misaligned = false;
         }
-        reinterpret_cast<SurfaceUVFn>(self->surfaceUVHook->m_original)(renderer, ctx, window, std::move(surface), monitor, main, size, logical, misaligned);
+        reinterpret_cast<SurfaceUVFn>(self->surfaceUVHook->m_original)(renderer, ctx, window, std::move(surface), monitor, main, size,
+                                                                       preview ? std::as_const(logical) : unscaled, misaligned);
     }
     static void renderWindowThunk(Render::IHyprRenderer* renderer, Render::CRenderContext& ctx, PHLWINDOW window, PHLMONITOR monitor, const Render::SWindowRenderPresentation& presentation, const Time::steady_tp& time,
                                   bool decorate, Render::eRenderPassMode mode, bool ignorePosition, bool standalone) {

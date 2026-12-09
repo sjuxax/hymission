@@ -622,15 +622,20 @@ struct TilesController::Impl {
     }
     static void normal(Render::IHyprRenderer* r, Render::CRenderContext& c, PHLMONITOR m, PHLWORKSPACE w, const Time::steady_tp& t, Render::eSceneMode mode) { scenes(false, r, c, m, w, t, mode); }
     static void full(Render::IHyprRenderer* r, Render::CRenderContext& c, PHLMONITOR m, PHLWORKSPACE w, const Time::steady_tp& t, Render::eSceneMode mode) { scenes(true, r, c, m, w, t, mode); }
-    static void frames(Render::IHyprRenderer* r, PHLMONITOR mon, PHLWORKSPACE ws, const Time::steady_tp& now) {
+    // Native sendFrameEventsToWorkspace never reads its monitor, so an optimised
+    // compositor may not pass one. A by-value PHLMONITOR arrives as a pointer to
+    // the caller's temporary: take it as an opaque pointer so neither the hook
+    // broker nor this thunk copies it, and use the workspace's own monitor.
+    static void frames(Render::IHyprRenderer* r, void* nativeMonitor, PHLWORKSPACE ws, const Time::steady_tp& now) {
         const auto fn = reinterpret_cast<decltype(&frames)>(framesHook->m_original);
-        if (!self->active(mon) || self->frameFanout || ws != mon->m_activeWorkspace) { fn(r, mon, ws, now); return; }
-        if (const auto fullscreen=self->whole(mon)) { fn(r,mon,fullscreen->m_workspace,now); return; }
+        const auto mon = ws ? ws->m_monitor.lock() : PHLMONITOR{};
+        if (!self->active(mon) || self->frameFanout || ws != mon->m_activeWorkspace) { fn(r, nativeMonitor, ws, now); return; }
+        if (const auto fullscreen=self->whole(mon)) { fn(r,nativeMonitor,fullscreen->m_workspace,now); return; }
         self->frameFanout = true;
         Hyprutils::Utils::CScopeGuard reset{[] { self->frameFanout = false; }};
-        for (const auto& t : self->output(mon)->model.state().tiles) if (auto w = workspaceForKey(t.workspace)) fn(r, mon, w, now);
-        for (const auto& v:self->output(mon)->outgoing) if (self->outgoingView(v.workspace)) fn(r,mon,v.workspace,now);
-        if (self->swipe && self->swipe->monitor==mon && self->swipe->target) fn(r,mon,self->swipe->target,now);
+        for (const auto& t : self->output(mon)->model.state().tiles) if (auto w = workspaceForKey(t.workspace)) fn(r, nativeMonitor, w, now);
+        for (const auto& v:self->output(mon)->outgoing) if (self->outgoingView(v.workspace)) fn(r,nativeMonitor,v.workspace,now);
+        if (self->swipe && self->swipe->monitor==mon && self->swipe->target) fn(r,nativeMonitor,self->swipe->target,now);
     }
     static void fullscreenMode(Fullscreen::CFullscreenController* controller,PHLWINDOW window,
         std::optional<Fullscreen::eFullscreenMode> internal,std::optional<Fullscreen::eFullscreenMode> client,
