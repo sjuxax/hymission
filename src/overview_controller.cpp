@@ -120,6 +120,10 @@ void searchHelperAnchor() {}
 
 std::size_t inputGeneration = 0;
 
+// Overview commits a workspace itself: no native animation, cursor move or focus change.
+constexpr auto SILENT_WORKSPACE_CHANGE = static_cast<Monitor::eWorkspaceChangeProps>(
+    Monitor::WORKSPACE_CHANGE_INTERNAL | Monitor::WORKSPACE_CHANGE_NO_MOUSE_MOVE | Monitor::WORKSPACE_CHANGE_NO_FOCUS);
+
 std::string searchHelperPath() {
     Dl_info info{};
     if (dladdr(hooks::target(&searchHelperAnchor), &info) && info.dli_fname) {
@@ -7373,7 +7377,7 @@ void OverviewController::commitOverviewWorkspaceTransition(bool followGesture) {
         if (m_workspaceTransition.tileId && TilesController::get())
             (void)TilesController::get()->activate(transitionMonitor,m_workspaceTransition.tileId,targetWorkspace);
         else
-            transitionMonitor->changeWorkspace(targetWorkspace, true, true, true);
+            transitionMonitor->changeWorkspace(targetWorkspace, SILENT_WORKSPACE_CHANGE);
 
         if (oldWorkspace && oldWorkspace != targetWorkspace) {
             for (const auto& window : Desktop::viewState()->windows()) {
@@ -10806,7 +10810,7 @@ bool OverviewController::activateWindowWorkspaceForFocus(const PHLWINDOW& window
             return false;
 
         workspace->rememberFocusedWindow(window);
-        monitor->changeWorkspace(workspace, true, true, true);
+        monitor->changeWorkspace(workspace, SILENT_WORKSPACE_CHANGE);
         return true;
     }
 
@@ -10814,7 +10818,7 @@ bool OverviewController::activateWindowWorkspaceForFocus(const PHLWINDOW& window
         return false;
 
     workspace->rememberFocusedWindow(window);
-    monitor->changeWorkspace(workspace, true, true, true);
+    monitor->changeWorkspace(workspace, SILENT_WORKSPACE_CHANGE);
     return true;
 }
 

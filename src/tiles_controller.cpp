@@ -488,13 +488,16 @@ struct TilesController::Impl {
         }
         reinterpret_cast<decltype(&rawFocus)>(focusHook->m_original)(state, std::move(window), reason, std::move(surface));
     }
-    static void change(Monitor::CMonitor* mon, const PHLWORKSPACE& ws, bool internal, bool noMouseMove, bool noFocus) {
+    static void change(Monitor::CMonitor* mon, const PHLWORKSPACE& ws, Monitor::eWorkspaceChangeProps flags) {
         auto monitor = mon->m_self.lock();
         if (!self->active(monitor) || locked() || self->applying || !ws || ws->type() == Workspace::eWorkspaceType::SPECIAL) {
-            reinterpret_cast<decltype(&change)>(changeHook->m_original)(mon, ws, internal, noMouseMove, noFocus); return;
+            reinterpret_cast<decltype(&change)>(changeHook->m_original)(mon, ws, flags); return;
         }
         if (ws->m_monitor != monitor) return; // placement is handled before this boundary
         auto* o = self->output(monitor);
+        const bool internal = flags & Monitor::WORKSPACE_CHANGE_INTERNAL;
+        const bool noFocus = flags & Monitor::WORKSPACE_CHANGE_NO_FOCUS;
+        const bool noMouseMove = flags & Monitor::WORKSPACE_CHANGE_NO_MOUSE_MOVE;
         if (o->model.activate(workspaceKey(ws))) self->apply(*o, !internal && !noFocus, !noMouseMove, internal);
     }
     static bool visible(const Workspace::CHLWorkspace* ws) {
@@ -1033,6 +1036,7 @@ struct TilesController::Impl {
         self->request();
     }
     HYMISSION_NATIVE_HOOK_ABI(decltype(&placement), State::Workspace::CPlacementController, State::Workspace::CPlacementController, moveWorkspaceToMonitor);
+    HYMISSION_NATIVE_HOOK_ABI(decltype(&change), Monitor::CMonitor, Monitor::CMonitor, changeWorkspace);
     static void swapPhysical(const State::Workspace::CPlacementController* p, PHLMONITOR a, PHLMONITOR b) {
         reinterpret_cast<decltype(&swapPhysical)>(swapHook->m_original)(p,a,b);
         for (const auto& mon : {a,b}) if (self->ready && self->output(mon) && mon->m_activeWorkspace) { auto* o=self->output(mon); (void)o->model.activate(workspaceKey(mon->m_activeWorkspace)); self->apply(*o); }

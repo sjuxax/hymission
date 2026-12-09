@@ -1,11 +1,16 @@
 # Hyprland compatibility baseline
 
-The flake follows official `hyprwm/Hyprland` `main` and currently locks
-`df40c0bd2c7c1dfa2cfd77e91c0f561500fdcc01` (aquamarine `a0228bb8`).
-The Release build against this revision passed 20 CTests. The AArch64 hook
-test skipped on x86_64. The binary audit resolved all 47 development lookups
-and all 41 exact tiles symbols. The private compositor loaded the plugin,
-ran the overview toggle twice, and unloaded the plugin successfully.
+The source targets official `hyprwm/Hyprland` `main`
+`d3e41f9aff00790bed527929b1f6494374e0a67f` (2026-12-08). A Release CMake build
+against the headers and binary of that exact commit (an unpatched
+`hyprland-git` package; `version.h` reports the hash, branch `main`, clean)
+passed 20 CTests. The AArch64 hook test skipped on x86_64. The binary audit
+resolved all 47 development lookups and all 41 exact tiles symbols.
+
+Not done for `d3e41f9a`: `nix build`, the headless load/toggle/unload smoke and
+a live session. `flake.lock` still records `2e2a5a45`, which predates the
+`changeWorkspace` change below and no longer builds this source; run
+`nix flake update hyprland` and commit the lock.
 
 ## Historical baseline (2026-11-07)
 
@@ -32,13 +37,15 @@ ran the overview toggle twice, and unloaded the plugin successfully.
 | New workspaces must be marked `ready()` by their creator after setup; `CState::create()` does not | Every plugin creation goes through `createWorkspace()` / `createWorkspaceForKey()` (`src/workspace_key.hpp`), which marks it ready on the next event-loop turn through an owned `doLaterLock`; `PLUGIN_EXIT` makes pending ones ready and cancels the queued callbacks. |
 | `IHyprRenderer::renderLayer(..., popups, lockscreen, workspaceScene)` | Overview and tiles thunks take and forward `workspaceScene`; the two background/bottom-layer snapshot calls pass `false`. Pre-existing mismatch: upstream `a1c2428` already had this signature. |
 | `CPlacementController::moveWorkspaceToMonitor(..., noWarpCursor, carryFocus, replace)` | The tiles thunk forwards `replace`; its own old-tile replacement only runs when `replace` is true. The exact tiles symbol string was updated (it would otherwise disable tiles). |
+| `Monitor::CMonitor::changeWorkspace(const PHLWORKSPACE&, eWorkspaceChangeProps)` replaces the `internal, noMouseMove, noFocus` booleans (`19c959f1`); `319838fa` adds `WORKSPACE_CHANGE_WINDOW_FOCUS_CHANGE` | Stage and tiles thunks take and forward the flag set unchanged; both exact symbol strings were updated (the old ones resolve nothing, disabling Stage and tiles). Direct calls pass the equivalent flags. When tiles handles the change itself it reads `INTERNAL`, `NO_FOCUS` and `NO_MOUSE_MOVE`; `WINDOW_FOCUS_CHANGE` (hard scrolling focus) is not mirrored there. |
 | Legacy GLES2 renderer (`m_eglContextVersion == EGL_CONTEXT_GLES_2_0`) | Stage soft edges fall back to the hard viewport clip, the overview Gaussian blur and framebuffer blits are skipped, before any GLES3 state is touched. Not run on a GLES2 compositor. |
 
 Guards added so the next native signature change fails at build or load time:
 
 - `HYMISSION_NATIVE_HOOK_ABI` (`src/hook_abi.hpp`) compiles each changed thunk's
   member type against the native member (overview `renderLayer`, tiles
-  `renderLayer` and `moveWorkspaceToMonitor`). The three changed free-function
+  `renderLayer`, `moveWorkspaceToMonitor` and `changeWorkspace`, Stage
+  `changeWorkspace`). The three changed free-function
   workspace thunks use equivalent `static_assert` checks against the selected
   `Config::Actions::changeWorkspace` overloads.
 - CTest `hymission-hook-abi-test` runs `tools/verify_dev_hooks.py --types-only`
